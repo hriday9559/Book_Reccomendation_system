@@ -1,0 +1,72 @@
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+import difflib
+
+# 1. LOAD DATA
+# Make sure this path points to your CSV file
+df = pd.read_csv("books_dataset.csv")
+
+# Optional: check columns
+# should show: ['Book Title', 'Author', 'Google Rating', 'Description']
+print(df.columns)
+
+# 2. BUILD TF-IDF MATRIX ON DESCRIPTION
+tfidf = TfidfVectorizer(stop_words='english')
+tfidf_matrix = tfidf.fit_transform(df['Description'])
+
+# 3. COMPUTE COSINE SIMILARITY
+cosine_sim = cosine_similarity(tfidf_matrix, tfidf_matrix)
+
+# 4. HELPER: GET INDEX FROM BOOK TITLE (with fuzzy matching)
+
+
+def get_book_index_from_title(title, titles_series, cutoff=0.6):
+    titles_list = titles_series.tolist()
+    # find closest match
+    matches = difflib.get_close_matches(title, titles_list, n=1, cutoff=cutoff)
+    if not matches:
+        return None, None
+    best_match = matches[0]
+    idx = titles_series[titles_series == best_match].index[0]
+    return idx, best_match
+
+# 5. RECOMMENDATION FUNCTION
+
+
+def recommend_books(book_title, n_recommendations=5):
+    # Find the index of the book that matches the title
+    idx, matched_title = get_book_index_from_title(
+        book_title, df['Book Title'])
+
+    if idx is None:
+        print(f"No close match found for: {book_title}")
+        return
+
+    print(f"\nInput title: {book_title}")
+    print(f"Using closest match: {matched_title}\n")
+
+    # Get pairwise similarity scores for this book vs all others
+    sim_scores = list(enumerate(cosine_sim[idx]))
+
+    # Sort books by similarity score (highest first)
+    sim_scores = sorted(sim_scores, key=lambda x: x[1], reverse=True)
+
+    # The first result is the book itself, so skip it
+    sim_scores = sim_scores[1:n_recommendations + 1]
+
+    print("Top similar books:\n")
+    for i, score in sim_scores:
+        print(f"Title      : {df.iloc[i]['Book Title']}")
+        print(f"Author     : {df.iloc[i]['Author']}")
+        print(f"Rating     : {df.iloc[i]['Google Rating']}")
+        print(f"Similarity : {score:.3f}")
+        print(f"Description: {df.iloc[i]['Description']}")
+        print("-" * 60)
+
+
+# 6. EXAMPLE USAGE
+if __name__ == "__main__":
+    # Example: change this to test with different books
+    user_input_title = "Harry Potter and the Philosopher's Stone"
+    recommend_books(user_input_title, n_recommendations=5)
